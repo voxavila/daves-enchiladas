@@ -109,8 +109,11 @@ game-ready files in `public/gfx/`, which is what the game actually loads:
 | Source | Output | Processing |
 |---|---|---|
 | `daves-enchilada-world-2.png` | `background.jpg` | Scaled to cover 1440x3120 (2x the play area) |
-| `daves-face.png` | `dave.png` | Background keyed out, trimmed, 700px tall |
+| `new-daves-face.png` | `dave.png` | Background keyed out, trimmed, 700px tall |
 | `daves-enchilada-logo.png` | `logo.png` | Background keyed out, trimmed, 560px tall |
+
+Sources are named by the `BACKGROUND_SRC` / `DAVE_SRC` / `LOGO_SRC` constants at the top of
+the script.
 
 MidJourney can't output transparency, so the cutouts are made by flood-filling the backdrop
 inward from the image border — not a global colour match, which would punch holes in the
@@ -123,6 +126,17 @@ had to be handled:
 - **Only the largest connected opaque region survives.** The fill stops wherever the backdrop
   stops looking like itself, stranding fragments — a dark stain in the corner of the logo's
   parchment, for one. The real artwork is always a single connected blob.
+- **A painted-on transparency checkerboard is detected and keyed as two colours.** A PNG
+  exported as "transparent" sometimes arrives with the editor's grey-and-white checkerboard
+  baked into the pixels and no alpha channel at all. The two shades are ~79 apart, far beyond
+  the local step threshold, so a plain fill strands every other square around the subject. The
+  test is deliberately narrow — two distinct, light, near-neutral greys covering most of the
+  border — so it can't misfire on art sitting on a coloured backdrop. The match tolerance is
+  tight (16) because the pattern is synthetic and perfectly flat; anything looser walks into
+  Dave's white hair.
+
+Sources that arrive with a genuine alpha channel skip keying altogether and keep their own
+edges — re-deriving a mask from RGB would replace clean anti-aliasing with a guess.
 
 Which source file is the backdrop is set by `BACKGROUND_SRC` at the top of the script.
 
@@ -140,8 +154,18 @@ the *top*, exactly where food spawns and the HUD sits. Two things compensate:
   changing silhouette reads even where the colours don't separate. Worth preserving if the
   art changes again: the hazard is the one thing the player must never miss.
 
-Dave carries the plate on his head rather than in his hands. His source art has no arms, and
-drawn vector arms against a rendered caricature looked wrong.
+Dave carries the plate on his head rather than in his hands — the source art is a head only,
+with no arms and no shoulders.
+
+Two constraints set his on-screen size, and both matter if the art is replaced again:
+
+- **His head must stay narrower than the plate.** If it were wider, players would reasonably
+  expect food landing on his head to count. The catch zone has to be unambiguous.
+- **His chin must reach the bottom edge of the screen.** With no shoulders in the art, any
+  visible gap underneath reads as a floating head.
+
+With a near-square head those two pull against each other, which is why `DAVE_SPRITE.HEIGHT`
+and `PLATE.Y` are tuned together.
 
 Re-run `npm run assets` any time the art in `gfx/` changes.
 

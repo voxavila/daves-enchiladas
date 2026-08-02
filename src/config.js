@@ -37,21 +37,24 @@ export const MUSIC = {
 }
 
 export const DAVE_SPRITE = {
-  // On-screen height of the cutout. His shoulders run past the bottom of the
-  // screen on purpose — the source art is cropped square at the collar, and
-  // letting the screen edge do the cropping hides that hard cut.
-  HEIGHT: 320,
-  // How far the top of his cap sits below the plate's centre line, so the
-  // plate reads as balanced on his head rather than floating above it.
+  // On-screen height of the cutout. The art is a head only — no shoulders — and
+  // nearly square, so height is chosen to keep his width just *under* the
+  // plate's. If his head were wider than the plate, players would reasonably
+  // expect food landing on his head to count, and the catch zone has to be
+  // unambiguous.
+  HEIGHT: 215,
+  // How far the top of his head sits below the plate's centre line, so the
+  // plate reads as balanced on him rather than floating above.
   TOP_OFFSET: -4,
 }
 
 export const PLATE = {
   WIDTH: 190,
   HEIGHT: 26,
-  // Set so Dave's cap tucks just under the plate and his shoulders run off
-  // the bottom edge.
-  Y: GAME.HEIGHT - 285,
+  // Set so Dave's head tucks just under the plate and his chin sits right at
+  // the bottom edge of the screen — with no shoulders in the art, a visible
+  // gap under his chin would read as a floating head.
+  Y: GAME.HEIGHT - 230,
   // Horizontal travel speed when using the keyboard (px/sec).
   KEY_SPEED: 900,
   // How quickly the plate eases toward the finger/cursor. 1 = instant.
@@ -77,11 +80,11 @@ export const DIFFICULTY = {
   // Each pair is [value at round start, value at round end]. The game lerps
   // between them based on how much of the round has elapsed.
   SPAWN_INTERVAL_MS: [900, 320],
-  // Scaled with the taller canvas (fall distance went 1032 -> 1312 units, x1.27)
-  // so food still takes ~4.0s to reach the plate at the start of a round and
-  // ~1.7s at the end. Without this the game would have got noticeably slower
-  // just from the screen getting taller.
-  FALL_SPEED: [330, 790],
+  // Keyed to the fall distance (spawn at -50 down to the catch line), so the
+  // pace stays constant when the canvas or the plate height moves: food takes
+  // ~4.0s to reach the plate at the start of a round and ~1.7s at the end.
+  // Currently 1367 units. Rescale these if PLATE.Y or GAME.HEIGHT change.
+  FALL_SPEED: [345, 825],
   SERRANO_CHANCE: [0.08, 0.22],
   // Fraction of the round spent at the starting values before the ramp begins,
   // so the first few seconds are calm enough to learn the controls.

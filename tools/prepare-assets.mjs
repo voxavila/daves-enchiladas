@@ -25,8 +25,10 @@ const OUT = resolve(ROOT, 'public/gfx')
 const MUSIC_SRC = resolve(ROOT, 'music')
 const AUDIO_OUT = resolve(ROOT, 'public/audio')
 
-// Which source file is the current backdrop. Swap this line to change it.
+// Which source files are current. Swap these lines to change them.
 const BACKGROUND_SRC = 'daves-enchilada-world-2.png'
+const DAVE_SRC = 'new-daves-face.png'
+const LOGO_SRC = 'daves-enchilada-logo.png'
 
 // How far a neighbouring pixel may drift from the pixel the fill arrived from.
 // Small, so the fill stops dead at Dave's black outline and the logo's border.
@@ -76,11 +78,36 @@ function keyBackground(data, width, height) {
     bucket.g += data[i + 1]
     bucket.b += data[i + 2]
   }
-  let best = null
-  for (const bucket of buckets.values()) if (!best || bucket.n > best.n) best = bucket
-  const sr = best.r / best.n
-  const sg = best.g / best.n
-  const sb = best.b / best.n
+  const ranked = [...buckets.values()]
+    .sort((a, b) => b.n - a.n)
+    .map((b) => ({ n: b.n, c: [b.r / b.n, b.g / b.n, b.b / b.n] }))
+
+  const best = ranked[0]
+  const [sr, sg, sb] = best.c
+
+  // A "transparent" PNG exported from an image editor sometimes arrives with
+  // the transparency *checkerboard* painted into the pixels — two flat greys in
+  // a regular pattern, and no alpha channel at all. A plain flood fill can't
+  // cross between the two shades (they're ~79 apart, far beyond LOCAL_DELTA),
+  // so it strands every other square around the subject.
+  //
+  // Detected narrowly — two distinct, light, near-neutral greys covering most
+  // of the border — so this can never misfire on ordinary artwork sitting on a
+  // coloured backdrop.
+  const isFlatGrey = ({ c }) =>
+    Math.abs(c[0] - c[1]) < 12 && Math.abs(c[1] - c[2]) < 12 && (c[0] + c[1] + c[2]) / 3 > 180
+  const borderTotal = ranked.reduce((sum, b) => sum + b.n, 0)
+  const checkerboard =
+    ranked.length > 1 &&
+    isFlatGrey(ranked[0]) &&
+    isFlatGrey(ranked[1]) &&
+    dist(...ranked[0].c, ...ranked[1].c) > 30 &&
+    (ranked[0].n + ranked[1].n) / borderTotal > 0.6
+
+  const bgColors = checkerboard ? [ranked[0].c, ranked[1].c] : [best.c]
+  // The checkerboard is synthetic and perfectly flat, so it can be matched
+  // tightly. Anything looser risks walking into the subject's white hair.
+  const bgTolerance = checkerboard ? 16 : LOCAL_DELTA
 
   const push = (x, y, fromR, fromG, fromB) => {
     if (x < 0 || y < 0 || x >= width || y >= height) return
@@ -90,8 +117,15 @@ function keyBackground(data, width, height) {
     const r = data[i]
     const g = data[i + 1]
     const b = data[i + 2]
-    if (dist(r, g, b, fromR, fromG, fromB) > LOCAL_DELTA) return
-    if (dist(r, g, b, sr, sg, sb) > SEED_DELTA) return
+
+    // Accept either a small step from the pixel we arrived from (which walks
+    // gradients), or a direct match against a known backdrop colour (which
+    // hops between checkerboard squares).
+    const matchesBackdrop = bgColors.some((c) => dist(r, g, b, c[0], c[1], c[2]) <= bgTolerance)
+    if (!matchesBackdrop) {
+      if (dist(r, g, b, fromR, fromG, fromB) > LOCAL_DELTA) return
+      if (dist(r, g, b, sr, sg, sb) > SEED_DELTA) return
+    }
     seen[p] = 1
     alpha[p] = 0
     queue.push(x, y, r, g, b)
@@ -190,26 +224,48 @@ function keepLargestComponent(alpha, width, height) {
   for (let p = 0; p < alpha.length; p++) if (alpha[p] && label[p] !== biggest) alpha[p] = 0
 }
 
+/**
+ * Does this image already carry a real alpha channel, as opposed to being flat
+ * artwork sitting on a backdrop we have to key out?
+ */
+async function alreadyCutOut(inputPath) {
+  const meta = await sharp(inputPath).metadata()
+  if (!meta.hasAlpha) return false
+  const stats = await sharp(inputPath).stats()
+  const alpha = stats.channels[stats.channels.length - 1]
+  // A PNG can carry an alpha channel that's entirely opaque; only treat it as
+  // pre-cut if something in it is actually transparent.
+  return alpha.min < 16
+}
+
 async function cutout(inputPath, outputPath, targetHeight) {
-  const src = sharp(inputPath).ensureAlpha()
-  const { width, height } = await src.metadata()
-  const { data } = await src.raw().toBuffer({ resolveWithObject: true })
+  const preCut = await alreadyCutOut(inputPath)
 
-  const keyed = keyBackground(data, width, height)
+  let source
+  if (preCut) {
+    // Respect the existing alpha. Re-keying it would throw away clean,
+    // anti-aliased edges and replace them with ones we guessed at.
+    source = await sharp(inputPath).ensureAlpha().png().toBuffer()
+  } else {
+    const src = sharp(inputPath).ensureAlpha()
+    const { width, height } = await src.metadata()
+    const { data } = await src.raw().toBuffer({ resolveWithObject: true })
+    source = await sharp(keyBackground(data, width, height), {
+      raw: { width, height, channels: 4 },
+    })
+      .png()
+      .toBuffer()
+  }
 
-  await sharp(keyed, { raw: { width, height, channels: 4 } })
-    .png()
-    .toBuffer()
-    .then((buf) =>
-      sharp(buf)
-        .trim({ threshold: 1 }) // crop away the now-transparent margin
-        .resize({ height: targetHeight, fit: 'inside', withoutEnlargement: true })
-        .png({ compressionLevel: 9 })
-        .toFile(outputPath)
-    )
+  await sharp(source)
+    .trim({ threshold: 1 }) // crop away the transparent margin
+    .resize({ height: targetHeight, fit: 'inside', withoutEnlargement: true })
+    .png({ compressionLevel: 9 })
+    .toFile(outputPath)
 
   const meta = await sharp(outputPath).metadata()
-  console.log(`  ${outputPath.split('/').pop()} — ${meta.width}x${meta.height}`)
+  const how = preCut ? 'kept source alpha' : 'keyed backdrop'
+  console.log(`  ${outputPath.split('/').pop()} — ${meta.width}x${meta.height} (${how})`)
 }
 
 // 2x the 720x1560 play area, so it stays sharp on retina phones.
@@ -380,8 +436,8 @@ async function music() {
 await mkdir(OUT, { recursive: true })
 console.log('Preparing assets:')
 await background(`${SRC}/${BACKGROUND_SRC}`, `${OUT}/background.jpg`)
-await cutout(`${SRC}/daves-face.png`, `${OUT}/dave.png`, 700)
-await cutout(`${SRC}/daves-enchilada-logo.png`, `${OUT}/logo.png`, 560)
+await cutout(`${SRC}/${DAVE_SRC}`, `${OUT}/dave.png`, 700)
+await cutout(`${SRC}/${LOGO_SRC}`, `${OUT}/logo.png`, 560)
 await icons(`${OUT}/logo.png`)
 await music()
 console.log('Done.')
