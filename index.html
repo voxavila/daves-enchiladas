@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport-fit=cover + no user scaling: required for the Capacitor/iOS build -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- Name shown under the icon once it's added to the iPhone home screen -->
+    <meta name="apple-mobile-web-app-title" content="Enchiladas" />
+    <meta name="theme-color" content="#2b1a10" />
+    <!-- iOS ignores the manifest's icons for Add to Home Screen and uses this one -->
+    <link rel="apple-touch-icon" href="./gfx/icon-180.png" />
+    <link rel="icon" type="image/png" href="./gfx/icon-192.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>Dave's Enchiladas</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        overflow: hidden;
+        /* Fills the letterbox bars on tall phone screens. Warm dark rather than
+           a cold neutral, so it frames the restaurant art instead of clashing. */
+        background: #2b1a10;
+        /* Stop iOS long-press callouts and rubber-band scrolling over the canvas */
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+        overscroll-behavior: none;
+        touch-action: none;
+      }
+      #game {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
