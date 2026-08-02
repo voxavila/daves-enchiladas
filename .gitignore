@@ -2,3 +2,9 @@ node_modules/
 dist/
 .DS_Store
 *.log
+
+# Claude Code machine-local state. launch.json is intentionally tracked — it's
+# shared project config — but the local settings file and the atomic-write temp
+# files it leaves behind are not.
+.claude/settings.local.json
+.claude/*.tmp.*
