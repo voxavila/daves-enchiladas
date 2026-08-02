@@ -134,7 +134,7 @@ export default class GameScene extends Phaser.Scene {
     if (!left && !right) return
 
     const step = (900 * delta) / 1000
-    this.dave.moveTo(this.dave.x + (right ? step : -step))
+    this.dave.moveTo(this.dave.plateCentreX + (right ? step : -step))
   }
 
   // ------------------------------------------------------------ Spawning
@@ -213,7 +213,7 @@ export default class GameScene extends Phaser.Scene {
 
   updateItems(now, dt) {
     const catchY = this.dave.catchY
-    const half = this.dave.halfWidth + CATCH_TOLERANCE
+    const half = this.dave.plateHalfWidth + CATCH_TOLERANCE
 
     for (let i = this.items.length - 1; i >= 0; i--) {
       const item = this.items[i]
@@ -225,7 +225,7 @@ export default class GameScene extends Phaser.Scene {
       // further than its own height in a frame, and a plain overlap check would
       // let it tunnel straight through the plate.
       const crossed = item.prevY < catchY && item.text.y >= catchY
-      if (crossed && Math.abs(item.text.x - this.dave.x) <= half) {
+      if (crossed && Math.abs(item.text.x - this.dave.plateCentreX) <= half) {
         this.resolveCatch(item, now)
         this.removeItem(i)
         continue
@@ -239,7 +239,12 @@ export default class GameScene extends Phaser.Scene {
   }
 
   removeItem(index) {
-    this.items[index].text.destroy()
+    const { text } = this.items[index]
+    // Serranos carry an infinite pulse tween. Destroying the target doesn't
+    // retire the tween, so without this every pepper spawned in a round leaves
+    // one behind, still being stepped every frame.
+    this.tweens.killTweensOf(text)
+    text.destroy()
     this.items.splice(index, 1)
   }
 

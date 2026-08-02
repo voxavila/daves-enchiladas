@@ -37,24 +37,26 @@ export const MUSIC = {
 }
 
 export const DAVE_SPRITE = {
-  // On-screen height of the cutout. The art is a head only — no shoulders — and
-  // nearly square, so height is chosen to keep his width just *under* the
-  // plate's. If his head were wider than the plate, players would reasonably
-  // expect food landing on his head to count, and the catch zone has to be
-  // unambiguous.
-  HEIGHT: 215,
-  // How far the top of his head sits below the plate's centre line, so the
-  // plate reads as balanced on him rather than floating above.
-  TOP_OFFSET: -4,
+  // On-screen height of the cutout. Chosen so the plate *inside* the artwork
+  // comes out ~190 units wide, which is the width the difficulty curve was
+  // tuned against.
+  HEIGHT: 303,
+
+  // Where the plate sits inside the artwork, as fractions of the trimmed
+  // sprite. Dave now holds a real plate in the photograph rather than a drawn
+  // one, so the catch zone is measured from the art instead of declared.
+  //
+  // Measured on the cutout: the plate is a flat band across the top spanning
+  // x 680..1697 of 2340. Re-measure these if the sprite is replaced — the
+  // helper in GAME_DESIGN.md explains how.
+  PLATE_WIDTH_FRAC: 0.435,
+  PLATE_CENTRE_FRAC: 0.508,
 }
 
 export const PLATE = {
-  WIDTH: 190,
-  HEIGHT: 26,
-  // Set so Dave's head tucks just under the plate and his chin sits right at
-  // the bottom edge of the screen — with no shoulders in the art, a visible
-  // gap under his chin would read as a floating head.
-  Y: GAME.HEIGHT - 230,
+  // The catch line — the plate's top surface, which is the top of the sprite.
+  // Set so Dave's torso runs just off the bottom edge of the screen.
+  Y: GAME.HEIGHT - 270,
   // Horizontal travel speed when using the keyboard (px/sec).
   KEY_SPEED: 900,
   // How quickly the plate eases toward the finger/cursor. 1 = instant.
@@ -83,8 +85,8 @@ export const DIFFICULTY = {
   // Keyed to the fall distance (spawn at -50 down to the catch line), so the
   // pace stays constant when the canvas or the plate height moves: food takes
   // ~4.0s to reach the plate at the start of a round and ~1.7s at the end.
-  // Currently 1367 units. Rescale these if PLATE.Y or GAME.HEIGHT change.
-  FALL_SPEED: [345, 825],
+  // Currently 1340 units. Rescale these if PLATE.Y or GAME.HEIGHT change.
+  FALL_SPEED: [340, 810],
   SERRANO_CHANCE: [0.08, 0.22],
   // Fraction of the round spent at the starting values before the ramp begins,
   // so the first few seconds are calm enough to learn the controls.
@@ -103,8 +105,13 @@ export const COMBO = {
 
 export const POWERUP = {
   DURATION_MS: 8000,
-  PLATE_SCALE: 1.7,
-  // How fast the plate visually grows/shrinks when the power-up starts or ends.
+  // The plate is part of the photograph now, so the whole of Dave grows with
+  // it — which is what the very first sketch of this game wanted ("horchata
+  // makes him big, like Mario"). 1.4 rather than the old 1.7: scaling the
+  // entire sprite is far more dramatic on screen than widening a drawn ellipse
+  // was, and 1.7 pushed him wider than the screen.
+  DAVE_SCALE: 1.4,
+  // How fast he grows/shrinks when the power-up starts or ends.
   SCALE_LERP: 0.15,
 }
 

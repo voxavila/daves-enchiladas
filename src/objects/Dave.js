@@ -1,49 +1,56 @@
 import Phaser from 'phaser'
-import { ASSETS, COLORS, DAVE_SPRITE, GAME, PLATE, POWERUP, SERRANO } from '../config.js'
+import { ASSETS, DAVE_SPRITE, GAME, PLATE, POWERUP, SERRANO } from '../config.js'
 
 /**
- * Dave and his plate.
+ * Dave, holding the plate.
  *
- * The plate is drawn on top of the sprite so it reads as balanced on his cap.
- * The source art has no arms, and drawing vector ones against a rendered
- * caricature looked wrong, so he carries it on his head instead.
+ * The plate is part of the photograph rather than something the game draws, so
+ * the catch zone is derived from measured positions inside the artwork (see
+ * DAVE_SPRITE in config.js) instead of being declared outright.
+ *
+ * The sprite's origin sits at the top-centre, which is the plate's surface —
+ * so growing him for the horchata power-up widens the catch zone without ever
+ * moving the line that food has to cross.
  */
 export default class Dave extends Phaser.GameObjects.Container {
   constructor(scene) {
     super(scene, GAME.WIDTH / 2, PLATE.Y)
 
-    this.sprite = scene.add.image(0, DAVE_SPRITE.TOP_OFFSET, ASSETS.DAVE).setOrigin(0.5, 0)
-    this.sprite.setScale(DAVE_SPRITE.HEIGHT / this.sprite.height)
+    this.sprite = scene.add.image(0, 0, ASSETS.DAVE).setOrigin(0.5, 0)
+    this.baseScale = DAVE_SPRITE.HEIGHT / this.sprite.height
+    this.sprite.setScale(this.baseScale)
+    this.add(this.sprite)
 
-    this.plate = scene.add.graphics()
-    this.add([this.sprite, this.plate])
-
-    this.plateScale = 1
-    this.targetPlateScale = 1
-    this.targetX = this.x
+    this.growth = 1
+    this.targetGrowth = 1
+    this.targetPlateX = this.x
     this.stunnedUntil = 0
 
-    this.drawPlate()
     scene.add.existing(this)
   }
 
-  drawPlate() {
-    const p = this.plate
-    const w = PLATE.WIDTH
-    const h = PLATE.HEIGHT
-    p.clear()
-    // Dark outline to match the sticker-style edge on Dave's cutout.
-    p.fillStyle(COLORS.PLATE_OUTLINE, 1)
-    p.fillEllipse(0, 0, w + 8, h + 8)
-    p.fillStyle(COLORS.PLATE_RIM, 1)
-    p.fillEllipse(0, 2, w, h)
-    p.fillStyle(COLORS.PLATE, 1)
-    p.fillEllipse(0, -2, w, h)
+  /** Half the width of the plate in the artwork, at the current size. */
+  get plateHalfWidth() {
+    return (this.sprite.displayWidth * DAVE_SPRITE.PLATE_WIDTH_FRAC) / 2
+  }
+
+  /** The plate isn't quite centred in the photo, so this isn't just `this.x`. */
+  get plateOffset() {
+    return (DAVE_SPRITE.PLATE_CENTRE_FRAC - 0.5) * this.sprite.displayWidth
+  }
+
+  get plateCentreX() {
+    return this.x + this.plateOffset
+  }
+
+  /** Y of the plate's surface — the line falling food has to cross. */
+  get catchY() {
+    return this.y
   }
 
   /** Where the finger / cursor / key input wants the plate to be. */
   moveTo(x) {
-    this.targetX = x
+    this.targetPlateX = x
   }
 
   stun(now) {
@@ -55,26 +62,17 @@ export default class Dave extends Phaser.GameObjects.Container {
   }
 
   powerUp() {
-    this.targetPlateScale = POWERUP.PLATE_SCALE
+    this.targetGrowth = POWERUP.DAVE_SCALE
   }
 
   powerDown() {
-    this.targetPlateScale = 1
-  }
-
-  get halfWidth() {
-    return (PLATE.WIDTH * this.plateScale) / 2
-  }
-
-  /** Y of the plate's top surface — the line falling food has to cross. */
-  get catchY() {
-    return this.y - PLATE.HEIGHT / 2
+    this.targetGrowth = 1
   }
 
   tick(now) {
-    // Ease the plate width toward its target so the power-up pops rather than snaps.
-    this.plateScale += (this.targetPlateScale - this.plateScale) * POWERUP.SCALE_LERP
-    this.plate.scaleX = this.plateScale
+    // Ease toward the target size so the power-up pops rather than snaps.
+    this.growth += (this.targetGrowth - this.growth) * POWERUP.SCALE_LERP
+    this.sprite.setScale(this.baseScale * this.growth)
 
     if (this.isStunned(now)) {
       // Serrano hit — Dave is coughing and can't move. Shake him a little.
@@ -83,8 +81,11 @@ export default class Dave extends Phaser.GameObjects.Container {
     }
     this.sprite.x = 0
 
-    const half = this.halfWidth
-    const clamped = Phaser.Math.Clamp(this.targetX, half, GAME.WIDTH - half)
-    this.x += (clamped - this.x) * PLATE.FOLLOW_LERP
+    // Clamp the plate to the screen, not the sprite. His arms are far wider
+    // than the plate, and stopping when an elbow reaches the edge would leave
+    // food in the corners uncatchable.
+    const half = this.plateHalfWidth
+    const plateTarget = Phaser.Math.Clamp(this.targetPlateX, half, GAME.WIDTH - half)
+    this.x += (plateTarget - this.plateOffset - this.x) * PLATE.FOLLOW_LERP
   }
 }

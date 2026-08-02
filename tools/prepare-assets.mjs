@@ -14,7 +14,7 @@
 
 import sharp from 'sharp'
 import { execFileSync } from 'node:child_process'
-import { copyFile, mkdir, readdir } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -27,7 +27,7 @@ const AUDIO_OUT = resolve(ROOT, 'public/audio')
 
 // Which source files are current. Swap these lines to change them.
 const BACKGROUND_SRC = 'daves-enchilada-world-2.png'
-const DAVE_SRC = 'new-daves-face.png'
+const DAVE_SRC = 'grandpa-daves-plate.png'
 const LOGO_SRC = 'daves-enchilada-logo.png'
 
 // How far a neighbouring pixel may drift from the pixel the fill arrived from.
@@ -225,6 +225,36 @@ function keepLargestComponent(alpha, width, height) {
 }
 
 /**
+ * Cuts the subject out with Vision's foreground segmentation (tools/matte.swift)
+ * and caches the result, because the run takes about a minute.
+ *
+ * The colour flood fill below handles flat illustration on a flat backdrop. It
+ * cannot handle a photograph: Dave's white plate is the same colour as the white
+ * studio backdrop, and the gap framed by his arms is enclosed, so a fill seeded
+ * from the border can never reach it. Segmentation identifies the subject
+ * instead of matching colours, which solves both.
+ *
+ * macOS only. If it isn't available the caller falls back to colour keying.
+ */
+async function matte(inputPath) {
+  const cacheDir = resolve(SRC, '.matted')
+  const cached = `${cacheDir}/${basename(inputPath)}`
+
+  try {
+    const [source, existing] = await Promise.all([stat(inputPath), stat(cached)])
+    if (existing.mtimeMs >= source.mtimeMs) return cached
+  } catch {
+    // No cache yet, or the source is newer — fall through and regenerate.
+  }
+
+  await mkdir(cacheDir, { recursive: true })
+  const script = resolve(ROOT, 'tools/matte.swift')
+  console.log(`    segmenting ${basename(inputPath)} (about a minute)…`)
+  execFileSync('swift', [script, inputPath, cached], { stdio: ['ignore', 'pipe', 'pipe'] })
+  return cached
+}
+
+/**
  * Does this image already carry a real alpha channel, as opposed to being flat
  * artwork sitting on a backdrop we have to key out?
  */
@@ -238,7 +268,15 @@ async function alreadyCutOut(inputPath) {
   return alpha.min < 16
 }
 
-async function cutout(inputPath, outputPath, targetHeight) {
+async function cutout(inputPath, outputPath, targetHeight, { segment = false } = {}) {
+  if (segment) {
+    try {
+      inputPath = await matte(inputPath)
+    } catch (error) {
+      console.log(`    segmentation unavailable (${error.message.split('\n')[0]}) — colour keying`)
+    }
+  }
+
   const preCut = await alreadyCutOut(inputPath)
 
   let source
@@ -436,7 +474,7 @@ async function music() {
 await mkdir(OUT, { recursive: true })
 console.log('Preparing assets:')
 await background(`${SRC}/${BACKGROUND_SRC}`, `${OUT}/background.jpg`)
-await cutout(`${SRC}/${DAVE_SRC}`, `${OUT}/dave.png`, 700)
+await cutout(`${SRC}/${DAVE_SRC}`, `${OUT}/dave.png`, 700, { segment: true })
 await cutout(`${SRC}/${LOGO_SRC}`, `${OUT}/logo.png`, 560)
 await icons(`${OUT}/logo.png`)
 await music()

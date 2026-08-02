@@ -109,7 +109,7 @@ game-ready files in `public/gfx/`, which is what the game actually loads:
 | Source | Output | Processing |
 |---|---|---|
 | `daves-enchilada-world-2.png` | `background.jpg` | Scaled to cover 1440x3120 (2x the play area) |
-| `new-daves-face.png` | `dave.png` | Background keyed out, trimmed, 700px tall |
+| `grandpa-daves-plate.png` | `dave.png` | Vision segmentation, trimmed, 700px tall |
 | `daves-enchilada-logo.png` | `logo.png` | Background keyed out, trimmed, 560px tall |
 
 Sources are named by the `BACKGROUND_SRC` / `DAVE_SRC` / `LOGO_SRC` constants at the top of
@@ -138,6 +138,16 @@ had to be handled:
 Sources that arrive with a genuine alpha channel skip keying altogether and keep their own
 edges — re-deriving a mask from RGB would replace clean anti-aliasing with a guess.
 
+**Photographs go through `tools/matte.swift` instead of the colour fill.** Colour keying cannot
+touch Dave's plate photo at all: the white plate is within 7 of the white studio backdrop, so a
+fill walks straight through it, and the gap framed by his arms is enclosed, so a fill seeded
+from the border can never reach it. The Swift helper uses Vision's foreground-instance
+segmentation, which identifies the *subject* rather than matching colours, and solves both.
+
+It's macOS-only and takes about a minute, so results are cached in `gfx/.matted/` keyed on the
+source's modification time. If Vision isn't available the pipeline falls back to colour keying
+rather than failing. Sources that need it are marked with `{ segment: true }`.
+
 Which source file is the backdrop is set by `BACKGROUND_SRC` at the top of the script.
 
 Falling food is still emoji (🌯🌮🌶️🥛) rendered as Phaser text, with a drop shadow —
@@ -154,18 +164,35 @@ the *top*, exactly where food spawns and the HUD sits. Two things compensate:
   changing silhouette reads even where the colours don't separate. Worth preserving if the
   art changes again: the hazard is the one thing the player must never miss.
 
-Dave carries the plate on his head rather than in his hands — the source art is a head only,
-with no arms and no shoulders.
+### Dave and the plate
 
-Two constraints set his on-screen size, and both matter if the art is replaced again:
+Dave holds a real plate in the photograph, so the game no longer draws one. The catch zone is
+**measured from the artwork** rather than declared: `DAVE_SPRITE.PLATE_WIDTH_FRAC` (0.435) and
+`PLATE_CENTRE_FRAC` (0.508) locate the plate inside the trimmed sprite, and `DAVE_SPRITE.HEIGHT`
+is chosen so the plate lands at ~190 units wide — the width the difficulty curve was tuned to.
 
-- **His head must stay narrower than the plate.** If it were wider, players would reasonably
-  expect food landing on his head to count. The catch zone has to be unambiguous.
-- **His chin must reach the bottom edge of the screen.** With no shoulders in the art, any
-  visible gap underneath reads as a floating head.
+The sprite's origin is its top-centre, which is the plate's surface. That means growing him for
+the power-up widens the catch zone **without moving the line food has to cross**.
 
-With a near-square head those two pull against each other, which is why `DAVE_SPRITE.HEIGHT`
-and `PLATE.Y` are tuned together.
+Two things that will bite if the art is replaced:
+
+- **Re-measure the plate fractions.** Scan the top rows of the cutout for the opaque span; the
+  plate is the flat band across the top. Everything else follows from those two numbers.
+- **Clamping is on the plate, not the sprite.** His arms are far wider than the plate, and
+  stopping when an elbow hits the screen edge would leave food in the corners uncatchable.
+
+### Why the power-up grows all of Dave
+
+The plate can't be widened on its own. Stretching the middle of the sprite would stretch his
+head with it, and slicing the plate band out to stretch separately would need his arms to
+follow — they attach at the shoulders and run diagonally, so translating them outward tears
+them away from his body at the seam. Doing it properly means rigging the arms as separate
+layers and rotating them about the shoulder, which needs layered source art.
+
+So the whole sprite scales instead, which is what the very first sketch of this game asked for
+anyway ("horchata makes him big, like Mario"). 1.4x rather than the old 1.7x: scaling a whole
+photograph is far more dramatic on screen than widening a drawn ellipse was, and 1.7 pushed him
+wider than the screen.
 
 Re-run `npm run assets` any time the art in `gfx/` changes.
 
